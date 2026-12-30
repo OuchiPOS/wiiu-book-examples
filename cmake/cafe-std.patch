@@ -1,0 +1,174 @@
+diff --git a/library/Cargo.toml b/library/Cargo.toml
+--- a/library/Cargo.toml
++++ b/library/Cargo.toml
+@@ -53,5 +53,6 @@ rustflags = [
+ 
+ [patch.crates-io]
++libc = { path = 'libc' }
+ # See comments in `library/rustc-std-workspace-core/README.md` for what's going on here
+ rustc-std-workspace-core = { path = 'rustc-std-workspace-core' }
+ rustc-std-workspace-alloc = { path = 'rustc-std-workspace-alloc' }
+diff --git a/library/libc/src/new/newlib/mod.rs b/library/libc/src/new/newlib/mod.rs
+--- a/library/libc/src/new/newlib/mod.rs
++++ b/library/libc/src/new/newlib/mod.rs
+@@ -1,4 +1,5 @@
+ //! Newlib libc.
+ // FIXME(newlib): link to headers needed.
+ 
++#[cfg(target_family = "unix")]
+ pub(crate) mod unistd;
+diff --git a/library/std/src/sys/alloc/mod.rs b/library/std/src/sys/alloc/mod.rs
+--- a/library/std/src/sys/alloc/mod.rs
++++ b/library/std/src/sys/alloc/mod.rs
+@@ -69,6 +69,9 @@ unsafe fn realloc_fallback(
+ }
+ 
+ cfg_select! {
++    target_os = "cafe" => {
++        mod cafe;
++    }
+     any(
+         target_family = "unix",
+         target_os = "wasi",
+diff --git a/library/std/src/sys/alloc/cafe.rs b/library/std/src/sys/alloc/cafe.rs
+new file mode 100644
+--- /dev/null
++++ b/library/std/src/sys/alloc/cafe.rs
+@@ -0,0 +1,52 @@
++use super::{MIN_ALIGN, realloc_fallback};
++use crate::alloc::{GlobalAlloc, Layout, System};
++use crate::ffi::c_void;
++use crate::ptr;
++
++unsafe extern "C" {
++    fn malloc(size: usize) -> *mut c_void;
++    fn calloc(count: usize, size: usize) -> *mut c_void;
++    fn free(ptr: *mut c_void);
++    fn realloc(ptr: *mut c_void, size: usize) -> *mut c_void;
++    fn memalign(align: usize, size: usize) -> *mut c_void;
++}
++
++#[stable(feature = "alloc_system_type", since = "1.28.0")]
++unsafe impl GlobalAlloc for System {
++    #[inline]
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        if layout.align() <= MIN_ALIGN && layout.align() <= layout.size() {
++            unsafe { malloc(layout.size()) as *mut u8 }
++        } else {
++            let align = layout.align().max(size_of::<usize>());
++            unsafe { memalign(align, layout.size()) as *mut u8 }
++        }
++    }
++
++    #[inline]
++    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
++        if layout.align() <= MIN_ALIGN && layout.align() <= layout.size() {
++            unsafe { calloc(layout.size(), 1) as *mut u8 }
++        } else {
++            let ptr = unsafe { self.alloc(layout) };
++            if !ptr.is_null() {
++                unsafe { ptr::write_bytes(ptr, 0, layout.size()) };
++            }
++            ptr
++        }
++    }
++
++    #[inline]
++    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
++        unsafe { free(ptr as *mut c_void) }
++    }
++
++    #[inline]
++    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
++        if layout.align() <= MIN_ALIGN && layout.align() <= new_size {
++            unsafe { realloc(ptr as *mut c_void, new_size) as *mut u8 }
++        } else {
++            unsafe { realloc_fallback(self, ptr, layout, new_size) }
++        }
++    }
++}
+diff --git a/library/std/src/sys/io/error/mod.rs b/library/std/src/sys/io/error/mod.rs
+--- a/library/std/src/sys/io/error/mod.rs
++++ b/library/std/src/sys/io/error/mod.rs
+@@ -42,5 +42,6 @@ cfg_select! {
+     }
+     any(
++        target_os = "cafe",
+         target_os = "vexos",
+         target_family = "wasm",
+         target_os = "zkvm",
+diff --git a/library/std/src/sys/thread_local/mod.rs b/library/std/src/sys/thread_local/mod.rs
+--- a/library/std/src/sys/thread_local/mod.rs
++++ b/library/std/src/sys/thread_local/mod.rs
+@@ -18,5 +18,6 @@ cfg_select! {
+     any(
+         all(target_family = "wasm", not(target_feature = "atomics")),
++        target_os = "cafe",
+         target_os = "uefi",
+         target_os = "zkvm",
+         target_os = "trusty",
+@@ -91,6 +92,7 @@ pub(crate) mod guard {
+             all(target_family = "wasm", not(
+                 all(target_os = "wasi", target_env = "p1", target_feature = "atomics")
+             )),
++            target_os = "cafe",
+             target_os = "uefi",
+             target_os = "zkvm",
+             target_os = "trusty",
+diff --git a/library/std/src/sys/random/mod.rs b/library/std/src/sys/random/mod.rs
+--- a/library/std/src/sys/random/mod.rs
++++ b/library/std/src/sys/random/mod.rs
+@@ -105,6 +105,7 @@ cfg_select! {
+     }
+     any(
+         all(target_family = "wasm", target_os = "unknown"),
++        target_os = "cafe",
+         target_os = "xous",
+         target_os = "vexos",
+     ) => {
+@@ -116,6 +117,7 @@ cfg_select! {
+ #[cfg(not(any(
+     target_os = "linux",
+     target_os = "android",
++    target_os = "cafe",
+     all(target_family = "wasm", target_os = "unknown"),
+     all(target_os = "wasi", not(target_env = "p1")),
+     target_os = "xous",
+diff --git a/library/std/src/sys/time/unsupported.rs b/library/std/src/sys/time/unsupported.rs
+--- a/library/std/src/sys/time/unsupported.rs
++++ b/library/std/src/sys/time/unsupported.rs
+@@ -1,4 +1,15 @@
+ use crate::time::Duration;
+
++#[cfg(target_os = "cafe")]
++fn cafe_now(wall: bool) -> Duration {
++    unsafe extern "C" {
++        fn cafe_std_clock(wall: i32, seconds: *mut u64, nanos: *mut u32);
++    }
++    let mut seconds = 0;
++    let mut nanos = 0;
++    unsafe { cafe_std_clock(i32::from(wall), &mut seconds, &mut nanos) };
++    Duration::new(seconds, nanos)
++}
++
+ #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+ pub struct Instant(Duration);
+@@ -10,6 +22,9 @@
+
+ impl Instant {
+     pub fn now() -> Instant {
++        #[cfg(target_os = "cafe")]
++        return Instant(cafe_now(false));
++        #[cfg(not(target_os = "cafe"))]
+         panic!("time not implemented on this platform")
+     }
+
+@@ -32,5 +47,8 @@
+     pub const MIN: SystemTime = SystemTime(Duration::ZERO);
+
+     pub fn now() -> SystemTime {
++        #[cfg(target_os = "cafe")]
++        return SystemTime(cafe_now(true));
++        #[cfg(not(target_os = "cafe"))]
+         panic!("time not implemented on this platform")
+     }

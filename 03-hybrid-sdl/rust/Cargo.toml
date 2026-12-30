@@ -1,0 +1,33 @@
+[package]
+name = "wiiu-book-demo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+egui = { version = "=0.33.3", default-features = false }
+
+# `prepare-cafe-std.sh` copies and minimally patches the exact libc source used
+# by this nightly's build-std graph. Keeping it in the lockfile makes a clean
+# build fetch that source before the Cafe sysroot overlay is prepared.
+[build-dependencies]
+cafe-libc-source = { package = "libc", version = "=0.2.185" }
+
+[patch.crates-io]
+# epaint uses a 64-bit atomic only to allocate process-local font-face keys.
+# Cafe has 32-bit atomics, so the vendored patch uses AtomicU32 there while
+# preserving the public/internal 64-bit hashed key representation.
+epaint = { path = "../../third-party/epaint-0.33.3" }
+egui = { path = "../../third-party/egui-0.33.3" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"

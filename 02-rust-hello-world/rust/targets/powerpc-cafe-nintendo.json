@@ -1,0 +1,22 @@
+{
+  "arch": "powerpc",
+  "os": "cafe",
+  "vendor": "nintendo",
+  "env": "newlib",
+  "llvm-target": "powerpc-none-eabi",
+  "cpu": "750",
+  "data-layout": "E-m:e-p:32:32-Fn32-i64:64-n32",
+  "target-endian": "big",
+  "target-c-int-width": 32,
+  "target-pointer-width": 32,
+  "max-atomic-width": 32,
+  "atomic-cas": true,
+  "features": "+hard-float,+fpu,+longcall,-crbits",
+  "panic-strategy": "abort",
+  "relocation-model": "static",
+  "code-model": "large",
+  "executables": true,
+  "binary-format": "elf",
+  "no-default-libraries": true,
+  "supports-stack-protector": false
+}

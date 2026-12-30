@@ -1,0 +1,9 @@
+START
+DISPLAY
+    PAGE_WIDTH 32
+    PAGE_LENGTH 0
+IMAGE
+    REPORT_HDR
++@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+msg
+EXIT

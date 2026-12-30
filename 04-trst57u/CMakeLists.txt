@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(trst57u LANGUAGES C)
+add_executable(trst57u main.c receipt.c usb.c)
+wut_create_rpx(trst57u)
+wut_create_wuhb(trst57u NAME "TRST57U RTS print")
